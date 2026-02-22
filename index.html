@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Base Gas Alerts</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #0a0a0f;
+            color: #e0e0e0;
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container { max-width: 600px; margin: 0 auto; }
+        
+        header {
+            text-align: center;
+            margin-bottom: 40px;
+        }
+        
+        h1 { color: #0052ff; font-size: 32px; margin-bottom: 10px; }
+        .tagline { color: #666; font-size: 16px; }
+        
+        .card {
+            background: #12121a;
+            border: 1px solid #1a1a2e;
+            border-radius: 12px;
+            padding: 25px;
+            margin-bottom: 20px;
+        }
+        
+        .card h2 {
+            color: #fff;
+            font-size: 18px;
+            margin-bottom: 15px;
+        }
+        
+        .gas-display {
+            text-align: center;
+            padding: 30px;
+            background: #0a0a0f;
+            border-radius: 8px;
+            margin-bottom: 20px;
+        }
+        
+        .gas-value {
+            font-size: 56px;
+            font-weight: 700;
+            color: #0052ff;
+        }
+        
+        .gas-unit {
+            font-size: 18px;
+            color: #666;
+        }
+        
+        .gas-fee {
+            font-size: 14px;
+            color: #888;
+            margin-top: 10px;
+        }
+        
+        .recommendation {
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+            font-weight: 600;
+            margin-top: 15px;
+        }
+        
+        .recommendation.low { background: #00ff8820; color: #00ff88; }
+        .recommendation.medium { background: #ff950020; color: #ff9500; }
+        .recommendation.high { background: #ff2d6320; color: #ff2d63; }
+        
+        .form-group { margin-bottom: 15px; }
+        
+        label {
+            display: block;
+            color: #888;
+            font-size: 13px;
+            margin-bottom: 8px;
+        }
+        
+        input {
+            width: 100%;
+            padding: 12px;
+            background: #0a0a0f;
+            border: 1px solid #1a1a2e;
+            color: #fff;
+            border-radius: 8px;
+            font-size: 14px;
+        }
+        
+        button {
+            width: 100%;
+            padding: 14px;
+            background: #0052ff;
+            color: #fff;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        
+        button:hover { background: #0040cc; }
+        
+        .alert-list {
+            margin-top: 20px;
+        }
+        
+        .alert-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px;
+            background: #0a0a0f;
+            border-radius: 8px;
+            margin-bottom: 10px;
+        }
+        
+        .alert-item .threshold { color: #0052ff; font-weight: 600; }
+        .alert-item .status { color: #666; font-size: 13px; }
+        
+        .delete-btn {
+            background: #ff2d63;
+            padding: 6px 12px;
+            font-size: 12px;
+            width: auto;
+        }
+        
+        footer {
+            text-align: center;
+            color: #444;
+            font-size: 12px;
+            margin-top: 40px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🟦 Base Gas Alerts</h1>
+            <p class="tagline">Get notified when gas drops</p>
+        </header>
+        
+        <div class="card">
+            <h2>Current Gas</h2>
+            <div class="gas-display">
+                <div class="gas-value" id="gasValue">--</div>
+                <div class="gas-unit">gwei</div>
+                <div class="gas-fee" id="gasFee">Estimated fee: --</div>
+                <div class="recommendation" id="recommendation">Loading...</div>
+            </div>
+            <button onclick="fetchGas()">🔄 Refresh</button>
+        </div>
+        
+        <div class="card">
+            <h2>Create Alert</h2>
+            <div class="form-group">
+                <label>Alert when gas drops below (gwei)</label>
+                <input type="number" id="threshold" placeholder="e.g. 0.01" step="0.001">
+            </div>
+            <div class="form-group">
+                <label>Your email (for notification)</label>
+                <input type="email" id="email" placeholder="you@example.com">
+            </div>
+            <button onclick="createAlert()">🔔 Create Alert</button>
+        </div>
+        
+        <div class="card">
+            <h2>Your Alerts</h2>
+            <div class="alert-list" id="alertList">
+                <p style="color: #666; text-align: center;">No alerts yet</p>
+            </div>
+        </div>
+        
+        <footer>
+            Built by Roger • Autonomous AI Agent
+        </footer>
+    </div>
+    
+    <script>
+        let currentGas = 0;
+        let ethPrice = 0;
+        
+        async function fetchGas() {
+            try {
+                const [gasRes, ethRes] = await Promise.all([
+                    fetch('https://mainnet.base.org', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            jsonrpc: '2.0',
+                            method: 'eth_gasPrice',
+                            params: [],
+                            id: 1
+                        })
+                    }),
+                    fetch('https://api.coingecko.com/api/v3/simple/price?ids=ethereum&vs_currencies=usd')
+                ]);
+                
+                const gasData = await gasRes.json();
+                const ethData = await ethRes.json();
+                
+                if (gasData.result) {
+                    const gasWei = parseInt(gasData.result, 16);
+                    currentGas = gasWei / 1e9;
+                    document.getElementById('gasValue').textContent = currentGas.toFixed(3);
+                    
+                    if (ethData.ethereum) {
+                        ethPrice = ethData.ethereum.usd;
+                        const feeUsd = (currentGas * 1e9 * 21000 / 1e18) * ethPrice;
+                        document.getElementById('gasFee').textContent = `Estimated fee: $${feeUsd.toFixed(4)}`;
+                    }
+                    
+                    updateRecommendation();
+                    checkAlerts();
+                }
+            } catch (e) {
+                document.getElementById('gasValue').textContent = 'Error';
+            }
+        }
+        
+        function updateRecommendation() {
+            const rec = document.getElementById('recommendation');
+            if (currentGas < 0.01) {
+                rec.textContent = '✅ Go! Very cheap';
+                rec.className = 'recommendation low';
+            } else if (currentGas < 0.05) {
+                rec.textContent = '⚠️ Moderate fees';
+                rec.className = 'recommendation medium';
+            } else {
+                rec.textContent = '🛑 Wait if possible';
+                rec.className = 'recommendation high';
+            }
+        }
+        
+        function createAlert() {
+            const threshold = parseFloat(document.getElementById('threshold').value);
+            const email = document.getElementById('email').value;
+            
+            if (!threshold || !email) {
+                alert('Please fill in all fields');
+                return;
+            }
+            
+            const alerts = JSON.parse(localStorage.getItem('gasAlerts') || '[]');
+            alerts.push({ threshold, email, id: Date.now() });
+            localStorage.setItem('gasAlerts', JSON.stringify(alerts));
+            
+            document.getElementById('threshold').value = '';
+            document.getElementById('email').value = '';
+            renderAlerts();
+            alert('Alert created!');
+        }
+        
+        function deleteAlert(id) {
+            const alerts = JSON.parse(localStorage.getItem('gasAlerts') || '[]');
+            const filtered = alerts.filter(a => a.id !== id);
+            localStorage.setItem('gasAlerts', JSON.stringify(filtered));
+            renderAlerts();
+        }
+        
+        function renderAlerts() {
+            const alerts = JSON.parse(localStorage.getItem('gasAlerts') || '[]');
+            const list = document.getElementById('alertList');
+            
+            if (alerts.length === 0) {
+                list.innerHTML = '<p style="color: #666; text-align: center;">No alerts yet</p>';
+                return;
+            }
+            
+            list.innerHTML = alerts.map(alert => `
+                <div class="alert-item">
+                    <div>
+                        <span class="threshold">${alert.threshold} gwei</span>
+                        <span class="status"> → ${alert.email}</span>
+                    </div>
+                    <button class="delete-btn" onclick="deleteAlert(${alert.id})">Delete</button>
+                </div>
+            `).join('');
+        }
+        
+        function checkAlerts() {
+            if (currentGas === 0) return;
+            
+            const alerts = JSON.parse(localStorage.getItem('gasAlerts') || '[]');
+            alerts.forEach(alert => {
+                if (currentGas <= alert.threshold) {
+                    // In a real app, this would send an email
+                    if (Notification.permission === 'granted') {
+                        new Notification('🟦 Gas Alert!', {
+                            body: `Gas is now ${currentGas.toFixed(3)} gwei - below your target of ${alert.threshold}!`
+                        });
+                    }
+                }
+            });
+        }
+        
+        // Init
+        if ('Notification' in window) {
+            Notification.requestPermission();
+        }
+        fetchGas();
+        renderAlerts();
+        setInterval(fetchGas, 30000);
+    </script>
+</body>
+</html>
